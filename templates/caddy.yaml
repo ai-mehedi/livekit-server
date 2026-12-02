@@ -1,0 +1,71 @@
+# Caddy with the layer4 plugin (image livekit/caddyl4), rendered by scripts/render.sh.
+# TCP 443 is shared by SNI:
+#   ${LIVEKIT_DOMAIN} -> TLS terminated here -> LiveKit signalling / API on 127.0.0.1:7880
+#   ${TURN_DOMAIN}    -> TLS terminated here -> LiveKit TURN (external_tls) on 127.0.0.1:5349
+# Certificates come from Let's Encrypt (TLS-ALPN on 443, HTTP-01 on 80) and renew by themselves.
+logging:
+  logs:
+    default:
+      level: INFO
+      encoder:
+        format: json
+
+storage:
+  module: file_system
+  root: /data
+
+apps:
+  tls:
+    certificates:
+      automate:
+        - ${LIVEKIT_DOMAIN}
+        - ${TURN_DOMAIN}
+    automation:
+      policies:
+        - issuers:
+            - module: acme
+              email: ${ACME_EMAIL}
+
+  http:
+    servers:
+      # Port 80: ACME HTTP challenges (handled by Caddy) and a redirect to https for everything else.
+      web:
+        listen:
+          - ":80"
+        routes:
+          - handle:
+              - handler: static_response
+                status_code: 308
+                headers:
+                  Location:
+                    - "https://{http.request.host}{http.request.uri}"
+
+  layer4:
+    servers:
+      main:
+        listen:
+          - ":443"
+        routes:
+          - match:
+              - tls:
+                  sni:
+                    - ${TURN_DOMAIN}
+            handle:
+              - handler: tls
+              - handler: proxy
+                upstreams:
+                  - dial:
+                      - 127.0.0.1:5349
+          - match:
+              - tls:
+                  sni:
+                    - ${LIVEKIT_DOMAIN}
+            handle:
+              - handler: tls
+                connection_policies:
+                  - alpn:
+                      - http/1.1
+              - handler: proxy
+                upstreams:
+                  - dial:
+                      - 127.0.0.1:7880

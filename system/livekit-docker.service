@@ -1,0 +1,16 @@
+[Unit]
+Description=Momoin LiveKit stack (docker compose)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=__DIR__
+ExecStart=/usr/bin/docker compose __PROFILES__ up -d --remove-orphans
+ExecStop=/usr/bin/docker compose __PROFILES__ stop
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

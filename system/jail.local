@@ -1,0 +1,10 @@
+# fail2ban: ban IPs that keep failing SSH logins (installed to /etc/fail2ban/jail.d/ by install.sh).
+[DEFAULT]
+bantime = 1h
+bantime.increment = true
+findtime = 10m
+maxretry = 5
+backend = systemd
+
+[sshd]
+enabled = true
