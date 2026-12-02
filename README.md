@@ -18,7 +18,7 @@ live room.
  TCP 7881        ─► LiveKit ICE/TCP (UDP blocked)
  UDP 443         ─► LiveKit TURN/UDP (strict firewalls / carrier NAT)
  Redis 127.0.0.1:6379 (room state, needed later for recording/egress)
- Prometheus + Grafana + node-exporter on 127.0.0.1 (SSH tunnel only)
+ Grafana at https://monitor.momoin.app (via Caddy, login required); Prometheus + node-exporter on 127.0.0.1
 ```
 
 | Piece | Version | Why |
@@ -126,8 +126,15 @@ systemctl restart livekit-docker         # restart the whole stack
 ./scripts/rotate-keys.sh                 # new API key/secret (then paste them into the admin)
 ```
 
-**Grafana**: `ssh -L 3000:127.0.0.1:3000 root@139.99.107.152`, open <http://localhost:3000>, user `admin`,
-password `GRAFANA_ADMIN_PASSWORD` from `.env`. Dashboard *Momoin → LiveKit — Momoin*.
+**Grafana**: <https://monitor.momoin.app> (DNS A record `monitor` → VPS IP, DNS only). User `admin`,
+password `GRAFANA_ADMIN_PASSWORD` from `.env` (`grep GRAFANA /opt/livekit/.env`). Change it under
+Profile → Change password after the first login.
+
+- **Server status** (home page): UP/DOWN for LiveKit, Caddy and host metrics; rooms and people live now;
+  CPU, RAM, disk, upload/download, UDP drops (must stay 0), load, TCP connections, disk I/O, uptime.
+- **LiveKit — Momoin**: rooms, participants, tracks, bandwidth, NACKs (loss), RTT, jitter, join latency.
+
+Grafana alerts (Alerting → Alert rules) can e-mail or Telegram you when LiveKit is DOWN or CPU > 85%.
 
 **Upgrade LiveKit**: change the tag in `docker-compose.yml`, run `./scripts/update.sh` at a quiet hour
 (rooms reconnect by themselves within seconds). Read the release notes first:

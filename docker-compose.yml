@@ -47,7 +47,7 @@ services:
       - ./data/redis:/data
     logging: *logging
 
-  # --- Monitoring (MONITORING=1): localhost only, open with `ssh -L 3000:127.0.0.1:3000 root@VPS` ---
+  # --- Monitoring (MONITORING=1): Grafana at https://GRAFANA_DOMAIN through Caddy; the rest localhost ---
   prometheus:
     image: prom/prometheus:v3.16.0
     profiles: [monitoring]
@@ -84,6 +84,14 @@ services:
     environment:
       GF_SERVER_HTTP_ADDR: 127.0.0.1
       GF_SERVER_HTTP_PORT: "3000"
+      GF_SERVER_ROOT_URL: https://${GRAFANA_DOMAIN}/
+      GF_SERVER_ENFORCE_DOMAIN: "true"
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_SECURITY_COOKIE_SAMESITE: strict
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_AUTH_LOGIN_MAXIMUM_INACTIVE_LIFETIME_DURATION: 7d
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/server.json
       GF_SECURITY_ADMIN_USER: admin
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
       GF_USERS_ALLOW_SIGN_UP: "false"

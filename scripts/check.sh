@@ -15,7 +15,9 @@ for s in livekit caddy redis; do
 done
 
 section "DNS (must be DNS only, no Cloudflare proxy)"
-for d in "$LIVEKIT_DOMAIN" "$TURN_DOMAIN"; do
+DOMAINS=("$LIVEKIT_DOMAIN" "$TURN_DOMAIN")
+[ "${MONITORING:-0}" = 1 ] && DOMAINS+=("${GRAFANA_DOMAIN:-}")
+for d in "${DOMAINS[@]}"; do
   got=$(dig +short A "$d" @1.1.1.1 | tail -1)
   [ "$got" = "$PUBLIC_IP" ] && pass "$d -> $got" || fail "$d -> '${got:-nothing}', expected $PUBLIC_IP"
 done
@@ -33,7 +35,7 @@ chk tcp 6379 "Redis (local)"
 rm -f /tmp/.lk-ports
 
 section "TLS certificates"
-for d in "$LIVEKIT_DOMAIN" "$TURN_DOMAIN"; do
+for d in "${DOMAINS[@]}"; do
   end=$(echo | timeout 8 openssl s_client -connect "$PUBLIC_IP:443" -servername "$d" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)
   if [ -n "$end" ]; then
     days=$(( ($(date -d "$end" +%s) - $(date +%s)) / 86400 ))
@@ -53,6 +55,22 @@ else
 fi
 errs=$(docker compose logs --since 30m livekit 2>/dev/null | grep -c '"level":"error"')
 [ "$errs" -eq 0 ] && pass "no errors in the last 30 min of logs" || fail "$errs error lines in the last 30 min (docker compose logs --since 30m livekit | grep error)"
+
+if [ "${MONITORING:-0}" = 1 ]; then
+  section "Monitoring"
+  for s in prometheus node-exporter grafana; do
+    st=$(docker compose --profile monitoring ps --format '{{.Service}} {{.State}}' 2>/dev/null | awk -v s="$s" '$1==s{print $2}')
+    [ "$st" = running ] && pass "$s running" || fail "$s is '${st:-missing}' (./scripts/update.sh)"
+  done
+  if up=$(curl -fsS --max-time 5 'http://127.0.0.1:9090/api/v1/query?query=up' 2>/dev/null); then
+    down=$(echo "$up" | jq -r '.data.result[] | select(.value[1]=="0") | .metric.job' | tr '\n' ' ')
+    [ -z "$down" ] && pass "Prometheus scrapes livekit, node, caddy" || fail "Prometheus can't scrape: $down"
+  else
+    fail "Prometheus not answering on 127.0.0.1:9090"
+  fi
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 "https://${GRAFANA_DOMAIN:-}/login")
+  [ "$code" = 200 ] && pass "Grafana login page https://$GRAFANA_DOMAIN" || fail "https://$GRAFANA_DOMAIN/login answered $code"
+fi
 
 section "Host"
 rmem=$(sysctl -n net.core.rmem_max)

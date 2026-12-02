@@ -180,4 +180,4 @@ cat <<EOF
   Logs:              cd $DIR && docker compose logs -f livekit caddy
 EOF
 [ "$DNS_OK" = 1 ] || warn "DNS is not pointing here yet: certificates will be issued automatically once it does (Caddy retries)."
-if [ -n "$PROFILES" ]; then echo "  Grafana:  ssh -L 3000:127.0.0.1:3000 root@$PUBLIC_IP  then http://localhost:3000 (admin / GRAFANA_ADMIN_PASSWORD in .env)"; fi
+if [ -n "$PROFILES" ]; then echo "  Grafana:  https://$(grep '^GRAFANA_DOMAIN=' .env | cut -d= -f2)  (user admin, password GRAFANA_ADMIN_PASSWORD in .env)"; fi

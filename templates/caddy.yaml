@@ -2,6 +2,7 @@
 # TCP 443 is shared by SNI:
 #   ${LIVEKIT_DOMAIN} -> TLS terminated here -> LiveKit signalling / API on 127.0.0.1:7880
 #   ${TURN_DOMAIN}    -> TLS terminated here -> LiveKit TURN (external_tls) on 127.0.0.1:5349
+#   ${GRAFANA_DOMAIN} -> TLS terminated here -> Grafana on 127.0.0.1:3000 (login required)
 # Certificates come from Let's Encrypt (TLS-ALPN on 443, HTTP-01 on 80) and renew by themselves.
 logging:
   logs:
@@ -20,6 +21,7 @@ apps:
       automate:
         - ${LIVEKIT_DOMAIN}
         - ${TURN_DOMAIN}
+        - ${GRAFANA_DOMAIN}
     automation:
       policies:
         - issuers:
@@ -69,3 +71,16 @@ apps:
                 upstreams:
                   - dial:
                       - 127.0.0.1:7880
+          - match:
+              - tls:
+                  sni:
+                    - ${GRAFANA_DOMAIN}
+            handle:
+              - handler: tls
+                connection_policies:
+                  - alpn:
+                      - http/1.1
+              - handler: proxy
+                upstreams:
+                  - dial:
+                      - 127.0.0.1:3000
