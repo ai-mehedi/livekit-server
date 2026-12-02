@@ -11,6 +11,7 @@ DIR=$(pwd)
 say()  { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
 warn() { printf '\033[1;33m!!  %s\033[0m\n' "$*"; }
 die()  { printf '\033[1;31mxx  %s\033[0m\n' "$*" >&2; exit 1; }
+trap 'die "install.sh failed at line $LINENO: $BASH_COMMAND"' ERR
 
 [ "$(id -u)" -eq 0 ] || die "Run as root (sudo ./install.sh)."
 . /etc/os-release
@@ -109,8 +110,12 @@ done
 
 # --- 6. Firewall ----------------------------------------------------------------------------------
 say "Configuring the firewall (ufw)"
-SSH_PORT=$(sshd -T 2>/dev/null | awk '/^port /{print $2; exit}')
+# Ubuntu 24.04+ starts sshd on demand (ssh.socket), so /run/sshd may not exist and `sshd -T` fails.
+mkdir -p /run/sshd
+SSH_PORT=$( { sshd -T 2>/dev/null || true; } | awk '/^port /{print $2; exit}')
+[ -n "$SSH_PORT" ] || SSH_PORT=$( { grep -hsE '^\s*Port\s+[0-9]+' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf || true; } | awk '{print $2; exit}')
 SSH_PORT=${SSH_PORT:-22}
+echo "  SSH port: $SSH_PORT"
 ufw --force reset >/dev/null
 ufw default deny incoming >/dev/null
 ufw default allow outgoing >/dev/null
